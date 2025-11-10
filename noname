@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Reading Cloze Quiz – Split View</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --line:#e5e7eb;
+      --bg:#f8fafc;
+      --fg:#111827;
+      --muted:#6b7280;
+      --brand:#2563eb;
+      --ok:#16a34a;
+      --bad:#dc2626;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+      color:var(--fg); background:var(--bg);
+    }
+    header{
+      padding:14px 18px; border-bottom:1px solid var(--line); background:#fff;
+      display:flex; gap:12px; align-items:center; justify-content:space-between;
+      position:sticky; top:0; z-index:5;
+    }
+    header h1{font-size:18px; margin:0; font-weight:700}
+    .controls{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+    select, button{
+      padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--fg);
+      font-size:14px;
+    }
+    button.primary{
+      background:var(--brand); color:#fff; border-color:var(--brand);
+      cursor:pointer;
+    }
+    button.secondary{ cursor:pointer; }
+    .wrap{
+      display:flex; height:calc(100vh - 68px); /* header ~68px */
+    }
+    .left, .right{ flex:1; overflow:auto; padding:20px; background:#fff; }
+    .left{ border-right:1px solid var(--line); }
+    .title{ margin:0 0 10px 0; font-size:20px; }
+    .reading{
+      line-height:1.7; font-size:16px; white-space:pre-line;
+    }
+    .reading p{ margin:0 0 14px 0; }
+    .blank{
+      padding:2px 6px; border-bottom:2px dotted #9ca3af; font-weight:700; cursor:pointer;
+      border-radius:4px; white-space:nowrap;
+    }
+    .blank.correct{ background:#ecfdf5; border-color:#10b981; color:#065f46; }
+    .blank.wrong{ background:#fef2f2; border-color:#ef4444; color:#991b1b; }
+    .qblock{ border-bottom:1px solid var(--line); padding:14px 0; }
+    .qtitle{ font-weight:600; margin-bottom:8px; }
+    .answers label{ display:block; padding:6px 8px; border-radius:6px; cursor:pointer; }
+    .answers input{ margin-right:6px; }
+    .muted{ color:var(--muted); font-size:13px; }
+    .results h3{ margin:10px 0 6px 0; }
+    .result-item{ margin:4px 0; }
+    .result-item.ok{ color:var(--ok); }
+    .result-item.bad{ color:var(--bad); }
+    .footer-note{margin-top:8px; font-size:12px; color:var(--muted);}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Reading Cloze Quiz – Split View</h1>
+    <div class="controls">
+      <label for="readingSelect" class="muted">Chọn bài:</label>
+      <select id="readingSelect"></select>
+      <button id="submitBtn" class="primary">Nộp bài</button>
+      <button id="resetBtn" class="secondary">Làm lại</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <section class="left">
+      <h2 id="readingTitle" class="title"></h2>
+      <div id="readingText" class="reading"></div>
+      <div class="footer-note">Mẹo: bấm vào số <strong>(1)</strong>, <strong>(2)</strong>… trong đoạn để nhảy tới câu hỏi bên phải.</div>
+    </section>
+
+    <section class="right">
+      <h2 style="margin:0 0 10px 0;">Chọn đáp án</h2>
+      <div id="questionsPanel"></div>
+      <div class="results" id="results"></div>
+    </section>
+  </div>
+
+  <script>
+    // ===== DATA (3 readings) ==================================================
+    const readings = [
+      {
+        id: "r1",
+        title: "🧩 Reading 1 – The Secrets of Learning Success",
+        text: `
+Everyone wants to ______ <span class="blank" data-q="1">(1)</span> good results in their studies, but success doesn’t come without effort. First, students should learn how to ______ <span class="blank" data-q="2">(2)</span> on their lessons instead of getting distracted by phones or social media. When you don’t understand something, don’t ______ <span class="blank" data-q="3">(3)</span> to ask your teacher for help — that’s how you make real progress. It’s also important to take a useful ______ <span class="blank" data-q="4">(4)</span> that fits your goals. For instance, some people prefer short-term ones, while others want a degree that provides better job opportunities.
+
+Good students always try to review their notes and ______ <span class="blank" data-q="5">(5)</span> key points after class. If they make a mistake, they can easily ______ <span class="blank" data-q="6">(6)</span> the wrong answer or ______ <span class="blank" data-q="7">(7)</span> the page to start again. Before an exam, don’t forget to ______ <span class="blank" data-q="8">(8)</span> everything carefully and learn the main ideas <em>by heart</em>. Remember: even if you fail once, what matters is that you learn from your experience and keep going.`,
+        questions: [
+          { number: 1, options: {a:"achieve", b:"consider", c:"fail", d:"remind"}, answer: "a" },
+          { number: 2, options: {a:"pass", b:"concentrate", c:"write down", d:"cross out"}, answer: "b" },
+          { number: 3, options: {a:"hesitate", b:"rip up", c:"remind", d:"qualify"}, answer: "a" },
+          { number: 4, options: {a:"mark", b:"report", c:"course", d:"subject"}, answer: "c" },
+          { number: 5, options: {a:"rub out", b:"write down", c:"point out", d:"look up"}, answer: "b" },
+          { number: 6, options: {a:"cross out", b:"make sure", c:"wonder", d:"search"}, answer: "a" },
+          { number: 7, options: {a:"rip up", b:"pass", c:"read out", d:"fail"}, answer: "a" },
+          { number: 8, options: {a:"revise", b:"look up", c:"fail", d:"turn over"}, answer: "a" },
+        ],
+      },
+      {
+        id: "r2",
+        title: "📘 Reading 2 – Smart Thinking and Hard Work",
+        text: `
+People often believe that being ______ <span class="blank" data-q="1">(1)</span> is the key to success, but in fact, talent alone is not enough. To become an ______ <span class="blank" data-q="2">(2)</span> in any field, you must work hard and practice your ______ <span class="blank" data-q="3">(3)</span> every day. You might not succeed at first, but don’t give up — make sure you learn from your mistakes.
+
+Sometimes you’ll need to ______ <span class="blank" data-q="4">(4)</span> a lot of information to prepare for your lessons. It’s a good idea to ______ <span class="blank" data-q="5">(5)</span> useful facts or examples so you can use them later. For instance, when studying history, don’t just read — try to ______ <span class="blank" data-q="6">(6)</span> important parts aloud to help your brain remember better.
+
+If you continue this way, you will not only pass your exams but also develop mental strength and confidence. In conclusion, being ______ <span class="blank" data-q="7">(7)</span> means combining intelligence, hard work, and passion — and never forgetting to enjoy the process.`,
+        questions: [
+          { number: 1, options: {a:"clever", b:"qualified", c:"lazy", d:"hesitated"}, answer: "a" },
+          { number: 2, options: {a:"brain", b:"expert", c:"teacher", d:"subject"}, answer: "b" },
+          { number: 3, options: {a:"skill", b:"course", c:"qualification", d:"term"}, answer: "a" },
+          { number: 4, options: {a:"look up", b:"rip up", c:"cross out", d:"turn over"}, answer: "a" },
+          { number: 5, options: {a:"write down", b:"pass", c:"rub out", d:"remind"}, answer: "a" },
+          { number: 6, options: {a:"read out", b:"point out", c:"make sure", d:"fail"}, answer: "a" },
+          { number: 7, options: {a:"talented", b:"mental", c:"smart", d:"considered"}, answer: "a" },
+        ],
+      },
+      {
+        id: "r3",
+        title: "📗 Reading 3 – A Lesson from Experience",
+        text: `
+Last year, I took a difficult ______ <span class="blank" data-q="1">(1)</span> in mathematics. I tried my best to prepare, but I was afraid I might ______ <span class="blank" data-q="2">(2)</span>. I spent weeks reviewing my notes, reading reports, and doing exercises again and again. My teacher told me to ______ <span class="blank" data-q="3">(3)</span> every answer before submitting my paper, and that advice really helped.
+
+During the exam, I stayed calm and confident. When I didn’t know the answer, I made a ______ <span class="blank" data-q="4">(4)</span> and moved on. Later, when I checked my paper, I realized that most of my guesses were correct! That experience reminded me that learning is a long process — sometimes you learn more from mistakes than from success.
+
+After getting my results, I felt proud. I had managed to ______ <span class="blank" data-q="5">(5)</span> a good mark and prove that hard work really pays off. <em>In favour of</em> all students, I think exams shouldn’t just test memory but also creativity and problem-solving skills.`,
+        questions: [
+          { number: 1, options: {a:"subject", b:"degree", c:"report", d:"course"}, answer: "a" },
+          { number: 2, options: {a:"pass", b:"fail", c:"search", d:"rub out"}, answer: "b" },
+          { number: 3, options: {a:"make progress", b:"make sure", c:"point out", d:"wonder"}, answer: "b" },
+          { number: 4, options: {a:"guess", b:"term", c:"remind", d:"mark"}, answer: "a" },
+          { number: 5, options: {a:"achieve", b:"consider", c:"revise", d:"turn over"}, answer: "a" },
+        ],
+      },
+    ];
+
+    // ===== RENDERING ==========================================================
+    const readingSelect = document.getElementById("readingSelect");
+    const readingTitle  = document.getElementById("readingTitle");
+    const readingTextEl = document.getElementById("readingText");
+    const questionsPanel= document.getElementById("questionsPanel");
+    const submitBtn     = document.getElementById("submitBtn");
+    const resetBtn      = document.getElementById("resetBtn");
+    const resultsEl     = document.getElementById("results");
+
+    let currentIndex = 0;
+
+    function populateSelect(){
+      readingSelect.innerHTML = readings
+        .map((r, i) => `<option value="${i}">${r.title.replace(/^[^–]+–\s*/,'')}</option>`)
+        .join("");
+      readingSelect.value = "0";
+    }
+
+    function render(){
+      resultsEl.innerHTML = "";
+      const r = readings[currentIndex];
+      readingTitle.textContent = r.title;
+      readingTextEl.innerHTML = formatText(r.text);
+
+      // clickable blanks -> scroll to question
+      readingTextEl.querySelectorAll(".blank").forEach(el => {
+        el.addEventListener("click", () => {
+          const qn = el.getAttribute("data-q");
+          const target = document.querySelector(`#q${qn}`);
+          if(target){ target.scrollIntoView({behavior:"smooth", block:"start"}); }
+        });
+      });
+
+      // build questions
+      const blocks = r.questions.map(q => {
+        const opts = Object.entries(q.options).map(([k,v]) => {
+          return `<label><input type="radio" name="q${q.number}" value="${k}"> ${k}) ${v}</label>`;
+        }).join("");
+        return `<div class="qblock" id="q${q.number}">
+                  <div class="qtitle">Câu ${q.number}: Chọn từ đúng cho chỗ trống (${q.number}).</div>
+                  <div class="answers">${opts}</div>
+                </div>`;
+      }).join("");
+      questionsPanel.innerHTML = blocks;
+      clearBlankHighlights();
+    }
+
+    // formatText: trim leading newline from template string
+    function formatText(s){ return s.trim().replace(/\n{2,}/g,'\n\n'); }
+
+    function clearBlankHighlights(){
+      readingTextEl.querySelectorAll(".blank").forEach(el=>{
+        el.classList.remove("correct","wrong");
+      });
+    }
+
+    // ===== SCORING ============================================================
+    function grade(){
+      const r = readings[currentIndex];
+      let correct = 0;
+      const details = [];
+
+      r.questions.forEach(q => {
+        const chosen = (document.querySelector(`input[name="q${q.number}"]:checked`) || {}).value;
+        const blankEl = readingTextEl.querySelector(`.blank[data-q="${q.number}"]`);
+        if(chosen === q.answer){
+          correct++;
+          if(blankEl) blankEl.classList.add("correct");
+          details.push(`<div class="result-item ok">Câu ${q.number}: Đúng</div>`);
+        } else {
+          if(blankEl) blankEl.classList.add("wrong");
+          const chosenText = chosen ? `${chosen}) ${q.options[chosen]}` : "Chưa chọn";
+          const correctText = `${q.answer}) ${q.options[q.answer]}`;
+          details.push(
+            `<div class="result-item bad">Câu ${q.number}: Sai — Bạn chọn: ${chosenText}. Đáp án đúng: <strong>${correctText}</strong>.</div>`
+          );
+        }
+      });
+
+      resultsEl.innerHTML =
+        `<h3>Kết quả: ${correct} / ${r.questions.length}</h3>` + details.join("");
+    }
+
+    function resetAnswers(){
+      resultsEl.innerHTML = "";
+      document.querySelectorAll('input[type="radio"]').forEach(i => i.checked = false);
+      clearBlankHighlights();
+      // scroll to top of right panel
+      questionsPanel.scrollTo({top:0, behavior:"smooth"});
+    }
+
+    // ===== INIT ===============================================================
+    populateSelect();
+    render();
+
+    readingSelect.addEventListener("change", e => {
+      currentIndex = parseInt(e.target.value, 10);
+      render();
+    });
+
+    submitBtn.addEventListener("click", grade);
+    resetBtn.addEventListener("click", resetAnswers);
+  </script>
+</body>
+</html>
